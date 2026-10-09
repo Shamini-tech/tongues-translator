@@ -36,30 +36,58 @@ try {
   console.error('MongoDB connection failed:', err.message);
 }
 
+// Helper to decode HTML entities
+function cleanTranslationText(str) {
+  if (!str) return '';
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&#x2F;/g, '/');
+}
+
 /**
  * Option 1: Google Translate public endpoint
  */
 async function translateViaGoogle(text, sourceCode, targetCode) {
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceCode)}&tl=${encodeURIComponent(targetCode)}&dt=t&q=${encodeURIComponent(text)}`;
+  const sl = sourceCode || 'auto';
+  const tl = targetCode || 'es';
+  const clients = ['dict-chrome-ex', 'gtx'];
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  for (const client of clients) {
+    const url = `https://translate.googleapis.com/translate_a/single?client=${client}&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(text)}`;
 
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+          'Accept': 'application/json'
+        }
+      });
+
+      clearTimeout(timer);
+
+      if (!res.ok) continue;
+
+      const data = await res.json();
+      if (data && Array.isArray(data[0])) {
+        const translated = cleanTranslationText(data[0].map(chunk => chunk[0]).join(''));
+        const detectedLang = data[2] || (sourceCode === 'auto' ? 'en' : sourceCode);
+        return { translated, detectedLang, provider: 'Google Neural' };
       }
-    });
-
-    if (!res.ok) throw new Error(`Google responded ${res.status}`);
-
-    const data = await res.json();
-    return data[0].map(chunk => chunk[0]).join('');
-  } finally {
-    clearTimeout(timer);
+    } catch {
+      clearTimeout(timer);
+    }
   }
+
+  throw new Error('Google Translate engine unavailable');
 }
 
 /**
@@ -87,7 +115,11 @@ async function translateViaLibre(text, sourceCode, targetCode) {
     const data = await res.json();
     if (!data?.translatedText) throw new Error('LibreTranslate returned no translation');
 
-    return data.translatedText;
+    return {
+      translated: cleanTranslationText(data.translatedText),
+      detectedLang: sourceCode === 'auto' ? 'en' : sourceCode,
+      provider: 'LibreTranslate'
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -109,7 +141,11 @@ async function translateViaLingva(text, sourceCode, targetCode) {
     const data = await res.json();
     if (!data?.translation) throw new Error('Lingva returned no translation');
 
-    return data.translation;
+    return {
+      translated: cleanTranslationText(data.translation),
+      detectedLang: sourceCode === 'auto' ? 'en' : sourceCode,
+      provider: 'Lingva'
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -120,16 +156,23 @@ async function translateViaLingva(text, sourceCode, targetCode) {
  */
 async function translateViaMyMemory(text, sourceCode, targetCode) {
   const sl = sourceCode === 'auto' ? 'en' : sourceCode;
-  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${targetCode}`;
+  const tl = targetCode === 'zh-CN' ? 'zh' : targetCode;
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${tl}`;
 
   const res = await fetch(url);
   if (!res.ok) throw new Error(`MyMemory responded ${res.status}`);
 
   const data = await res.json();
-  const translated = data?.responseData?.translatedText;
-  if (!translated) throw new Error('MyMemory returned no translation');
+  const rawTranslated = data?.responseData?.translatedText;
+  if (!rawTranslated || rawTranslated.includes('MYMEMORY WARNING')) {
+    throw new Error('MyMemory returned invalid translation or quota limit');
+  }
 
-  return translated;
+  return {
+    translated: cleanTranslationText(rawTranslated),
+    detectedLang: sourceCode === 'auto' ? 'en' : sourceCode,
+    provider: 'MyMemory'
+  };
 }
 
 // Remember recent good translations
@@ -138,7 +181,7 @@ const CACHE_LIMIT = 500;
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true });
+  res.json({ ok: true, timestamp: new Date().toISOString() });
 });
 
 // Account routes
@@ -148,56 +191,59 @@ app.use('/api/auth', authRoutes);
 app.post('/api/translate', async (req, res) => {
   const { text, sourceCode, targetCode } = req.body;
 
-  if (!text) {
+  if (!text || !text.trim()) {
     return res.status(400).json({ error: 'Text input is required.' });
   }
 
-  const cacheKey = `${sourceCode}|${targetCode}|${text}`;
+  const cleanText = text.trim();
+  const cacheKey = `${sourceCode || 'auto'}|${targetCode || 'es'}|${cleanText}`;
   if (translationCache.has(cacheKey)) {
-    return res.json({ translated: translationCache.get(cacheKey) });
+    const cached = translationCache.get(cacheKey);
+    return res.json(cached);
   }
 
-  const remember = (translated) => {
+  const remember = (resultObj) => {
     if (translationCache.size >= CACHE_LIMIT) {
       translationCache.delete(translationCache.keys().next().value);
     }
-    translationCache.set(cacheKey, translated);
+    translationCache.set(cacheKey, resultObj);
   };
 
   // Attempt 1: Google Translate
   try {
-    const translated = await translateViaGoogle(text, sourceCode, targetCode);
-    remember(translated);
-    return res.json({ translated });
+    const result = await translateViaGoogle(cleanText, sourceCode, targetCode);
+    remember(result);
+    return res.json(result);
   } catch (err) {
     console.warn('Google failed:', err.message);
   }
 
   // Attempt 2: LibreTranslate
   try {
-    const translated = await translateViaLibre(text, sourceCode, targetCode);
+    const result = await translateViaLibre(cleanText, sourceCode, targetCode);
     console.log('Translated via LibreTranslate');
-    remember(translated);
-    return res.json({ translated });
+    remember(result);
+    return res.json(result);
   } catch (err) {
     console.warn('LibreTranslate failed:', err.message);
   }
 
   // Attempt 3: Lingva Mirror
   try {
-    const translated = await translateViaLingva(text, sourceCode, targetCode);
+    const result = await translateViaLingva(cleanText, sourceCode, targetCode);
     console.log('Translated via Lingva');
-    remember(translated);
-    return res.json({ translated });
+    remember(result);
+    return res.json(result);
   } catch (err) {
     console.warn('Lingva failed:', err.message);
   }
 
   // Attempt 4: MyMemory (Last Resort)
   try {
-    const translated = await translateViaMyMemory(text, sourceCode, targetCode);
+    const result = await translateViaMyMemory(cleanText, sourceCode, targetCode);
     console.log('Translated via MyMemory (last resort)');
-    return res.json({ translated });
+    remember(result);
+    return res.json(result);
   } catch (err) {
     console.error('All providers failed:', err.message);
     return res.status(500).json({ error: 'Translation failed on all providers.' });

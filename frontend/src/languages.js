@@ -1,17 +1,77 @@
-// Export an array of language objects holding names, native scripts, speech tags, and ISO codes
+// Comprehensive list of supported languages with codes, native names, flags, and TTS/STT speech codes
 export const LANGUAGES = [
-  { name: "Afrikaans", native: "Afrikaans", speech: "af-ZA", tr: "af" },
-  { name: "Arabic", native: "العربية", speech: "ar-SA", tr: "ar" },
-  { name: "Chinese (Simplified)", native: "简体中文", speech: "zh-CN", tr: "zh-CN" },
-  { name: "English", native: "English", speech: "en-US", tr: "en" },
-  { name: "French", native: "Français", speech: "fr-FR", tr: "fr" },
-  { name: "Hindi", native: "हिन्दी", speech: "hi-IN", tr: "hi" },
-  { name: "Japanese", native: "日本語", speech: "ja-JP", tr: "ja" },
-  { name: "Portuguese", native: "Português", speech: "pt-PT", tr: "pt" },
-  { name: "Russian", native: "Русский", speech: "ru-RU", tr: "ru" },
-  { name: "Spanish", native: "Español", speech: "es-ES", tr: "es" }
-// Sort array alphabetically by language name using localeCompare for reliable sorting
-].sort((a, b) => a.name.localeCompare(b.name));
+  { code: "auto", name: "Detect Language", native: "Auto Detect", flag: "✨", speech: "en-US" },
+  { code: "en", name: "English", native: "English", flag: "🇬🇧", speech: "en-US" },
+  { code: "es", name: "Spanish", native: "Español", flag: "🇪🇸", speech: "es-ES" },
+  { code: "fr", name: "French", native: "Français", flag: "🇫🇷", speech: "fr-FR" },
+  { code: "de", name: "German", native: "Deutsch", flag: "🇩🇪", speech: "de-DE" },
+  { code: "hi", name: "Hindi", native: "हिन्दी", flag: "🇮🇳", speech: "hi-IN" },
+  { code: "zh-CN", name: "Chinese (Simplified)", native: "简体中文", flag: "🇨🇳", speech: "zh-CN" },
+  { code: "ja", name: "Japanese", native: "日本語", flag: "🇯🇵", speech: "ja-JP" },
+  { code: "ar", name: "Arabic", native: "العربية", flag: "🇸🇦", speech: "ar-SA" },
+  { code: "ru", name: "Russian", native: "Русский", flag: "🇷🇺", speech: "ru-RU" },
+  { code: "pt", name: "Portuguese", native: "Português", flag: "🇵🇹", speech: "pt-PT" },
+  { code: "it", name: "Italian", native: "Italiano", flag: "🇮🇹", speech: "it-IT" },
+  { code: "ko", name: "Korean", native: "한국어", flag: "🇰🇷", speech: "ko-KR" },
+  { code: "ta", name: "Tamil", native: "தமிழ்", flag: "🇮🇳", speech: "ta-IN" },
+  { code: "te", name: "Telugu", native: "తెలుగు", flag: "🇮🇳", speech: "te-IN" },
+  { code: "bn", name: "Bengali", native: "বাংলা", flag: "🇧🇩", speech: "bn-BD" },
+  { code: "mr", name: "Marathi", native: "मराठी", flag: "🇮🇳", speech: "mr-IN" },
+  { code: "gu", name: "Gujarati", native: "ગુજરાતી", flag: "🇮🇳", speech: "gu-IN" },
+  { code: "kn", name: "Kannada", native: "ಕನ್ನಡ", flag: "🇮🇳", speech: "kn-IN" },
+  { code: "ml", name: "Malayalam", native: "മലയാളം", flag: "🇮🇳", speech: "ml-IN" },
+  { code: "pa", name: "Punjabi", native: "ਪੰਜਾਬੀ", flag: "🇮🇳", speech: "pa-IN" },
+  { code: "ur", name: "Urdu", native: "اردو", flag: "🇵🇰", speech: "ur-PK" },
+  { code: "nl", name: "Dutch", native: "Nederlands", flag: "🇳🇱", speech: "nl-NL" },
+  { code: "tr", name: "Turkish", native: "Türkçe", flag: "🇹🇷", speech: "tr-TR" },
+  { code: "vi", name: "Vietnamese", native: "Tiếng Việt", flag: "🇻🇳", speech: "vi-VN" },
+  { code: "th", name: "Thai", native: "ไทย", flag: "🇹🇭", speech: "th-TH" },
+  { code: "id", name: "Indonesian", native: "Bahasa Indonesia", flag: "🇮🇩", speech: "id-ID" },
+  { code: "sv", name: "Swedish", native: "Svenska", flag: "🇸🇪", speech: "sv-SE" },
+  { code: "pl", name: "Polish", native: "Polski", flag: "🇵🇱", speech: "pl-PL" },
+  { code: "uk", name: "Ukrainian", native: "Українська", flag: "🇺🇦", speech: "uk-UA" },
+  { code: "el", name: "Greek", native: "Ελληνικά", flag: "🇬🇷", speech: "el-GR" },
+  { code: "cs", name: "Czech", native: "Čeština", flag: "🇨🇿", speech: "cs-CZ" },
+  { code: "ro", name: "Romanian", native: "Română", flag: "🇷🇴", speech: "ro-RO" },
+  { code: "hu", name: "Hungarian", native: "Magyar", flag: "🇭🇺", speech: "hu-HU" },
+  { code: "he", name: "Hebrew", native: "עברית", flag: "🇮🇱", speech: "he-IL" },
+  { code: "ms", name: "Malay", native: "Bahasa Melayu", flag: "🇲🇾", speech: "ms-MY" },
+  { code: "fa", name: "Persian", native: "فارسی", flag: "🇮🇷", speech: "fa-IR" },
+  { code: "da", name: "Danish", native: "Dansk", flag: "🇩🇰", speech: "da-DK" },
+  { code: "fi", name: "Finnish", native: "Suomi", flag: "🇫🇮", speech: "fi-FI" },
+  { code: "no", name: "Norwegian", native: "Norsk", flag: "🇳🇴", speech: "no-NO" },
+];
 
-// Export popular languages array used to populate the bottom quick-selection chips
-export const QUICK = ["English", "Spanish", "Hindi", "Chinese (Simplified)", "French", "Arabic", "Portuguese", "Russian", "Japanese"];
+export const QUICK_LANGUAGES = [
+  { code: "es", label: "Spanish", flag: "🇪🇸" },
+  { code: "fr", label: "French", flag: "🇫🇷" },
+  { code: "de", label: "German", flag: "🇩🇪" },
+  { code: "hi", label: "Hindi", flag: "🇮🇳" },
+  { code: "zh-CN", label: "Chinese", flag: "🇨🇳" },
+  { code: "ja", label: "Japanese", flag: "🇯🇵" },
+  { code: "ar", label: "Arabic", flag: "🇸🇦" },
+  { code: "ru", label: "Russian", flag: "🇷🇺" },
+  { code: "pt", label: "Portuguese", flag: "🇵🇹" },
+  { code: "it", label: "Italian", flag: "🇮🇹" },
+  { code: "ko", label: "Korean", flag: "🇰🇷" },
+  { code: "ta", label: "Tamil", flag: "🇮🇳" },
+];
+
+export const EXAMPLE_PHRASES = [
+  "Hello! How are you doing today?",
+  "Where is the nearest train station?",
+  "Could you please help me with this?",
+  "Thank you very much for your kind support.",
+  "What time does the next meeting start?",
+  "Have a wonderful and productive day ahead!",
+];
+
+export const getLanguageByCode = (code) => {
+  return LANGUAGES.find((l) => l.code === code) || {
+    code,
+    name: code,
+    native: code,
+    flag: "🌐",
+    speech: "en-US",
+  };
+};
