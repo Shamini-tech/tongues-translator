@@ -1,46 +1,80 @@
-# 谷 Tongues - Fullstack Translation Web App
+# 谷 Tongues - Full-Stack Translation Web App
 
-A full-stack, real-time language translation web application built with React and Express. Features multi-provider fallback translation logic to ensure high availability, user authentication, and persistent translation history backed by MongoDB.
+A real-time language translator built with React, Express and MongoDB, with user accounts, cloud-saved translations and automatic fallback between translation providers.
 
-![Tongues App](https://raw.githubusercontent.com/Shamini-tech/tongues-translator/main/frontend/src/assets/preview.png) <!-- Optional: Add a screenshot link -->
+**Live demo:** https://tongues-translator.vercel.app/
 
-## 🚀 Key Features
+![Tongues translator](docs/translator.png)
 
-* **Multi-Provider Fallback System:** Prevents rate-limiting and service downtime by seamlessly cycling through translation providers:
-  1. Google Translate
-  2. LibreTranslate
-  3. Lingva Mirror
-  4. MyMemory API (Last resort)
-* **User Authentication:** Secure JWT-based register, login, and Google OAuth integration.
-* **Translation History:** Logged-in users can save, view, and delete their translation history stored in MongoDB.
-* **In-Memory Caching:** Caches recent translation pairs on the server to reduce redundant API calls and speed up responses.
-* **Language Utilities:** Supports auto-language detection, speech-to-text input, and text-to-speech output.
+## Features
 
----
+- Translation across 40+ languages with automatic language detection
+- Fallback chain (Google, LibreTranslate, Lingva, MyMemory) if a provider is unavailable
+- Speech-to-text input and text-to-speech output
+- Email and password accounts with hashed passwords (bcrypt) and JWT sessions
+- Optional Google sign-in, verified on the server
+- Saved translations stored per account in MongoDB; guests keep them in the browser
+- CSV export of saved translations
+- Rate limiting and input length limits on the API
+- In-memory caching of recent translations
 
-## 🛠️ Tech Stack
+## Screenshots
 
-* **Frontend:** React, Vite, CSS
-* **Backend:** Node.js, Express.js
-* **Database:** MongoDB (via Mongoose)
-* **Authentication:** JSON Web Tokens (JWT), Google OAuth
-* **APIs & Services:** Google Translate, LibreTranslate, Lingva, MyMemory API
+| Login | Saved translations |
+| --- | --- |
+| ![Login page](docs/login.png) | ![Saved translations](docs/saved.png) |
 
----
+## Tech stack
 
-## 📂 Project Structure
+| Layer | Tools |
+| --- | --- |
+| Frontend | React, Vite, CSS |
+| Backend | Node.js, Express |
+| Database | MongoDB with Mongoose |
+| Authentication | JWT, bcrypt, Google OAuth |
 
-```text
-tongues-fullstack/
-├── backend/
-│   ├── middleware/        # JWT Authentication Guard
-│   ├── models/            # MongoDB Schemas (User, Translation)
-│   ├── routes/            # Auth & User Routes
-│   ├── .env               # Environment Variables (Ignored in Git)
-│   └── server.js          # Express Server & Translation Logic
-└── frontend/
-    ├── src/
-    │   ├── App.jsx        # Main Translator Interface
-    │   ├── AuthPage.jsx   # Login & Registration Component
-    │   └── Auth.css       # Authentication Styling
-    └── package.json
+## Run locally
+
+Requires Node.js 22 or later and a running MongoDB server.
+
+```bash
+# Terminal 1
+cd backend
+cp .env.example .env      # then fill in the values
+npm install
+npm start
+
+# Terminal 2
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Open http://localhost:5173
+
+## Environment variables
+
+| File | Name | Purpose |
+| --- | --- | --- |
+| backend/.env | `MONGODB_URI` | MongoDB connection string |
+| backend/.env | `JWT_SECRET` | Long random string used to sign sessions |
+| backend/.env | `GOOGLE_CLIENT_ID` | Optional, for Google sign-in |
+| backend/.env | `CORS_ORIGIN` | Optional, allowed frontend address |
+| frontend/.env | `VITE_API_URL` | Backend address |
+| frontend/.env | `VITE_GOOGLE_CLIENT_ID` | Optional, shows the Google button |
+
+## API
+
+| Method | Route | Login needed |
+| --- | --- | --- |
+| POST | `/api/translate` | No |
+| POST | `/api/auth/register`, `/login`, `/google` | No |
+| GET | `/api/auth/me` | Yes |
+| GET, POST, DELETE | `/api/history` | Yes |
+| DELETE | `/api/history/:id` | Yes |
+| GET | `/api/health` | No |
+
+## Author
+
+Shamini S

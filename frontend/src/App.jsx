@@ -3,11 +3,23 @@ import AuthPage from "./AuthPage";
 import { LANGUAGES, QUICK_LANGUAGES, EXAMPLE_PHRASES, getLanguageByCode } from "./languages";
 import { executeTranslation } from "./services/translator";
 import { speakText, createSpeechRecognizer } from "./services/speech";
+import { apiFetch } from "./services/api";
+import { fromServer, downloadCsv } from "./services/savedStore";
 import "./App.css";
 
 export default function App() {
-  // Authentication & User State (starts unauthenticated so login screen shows first)
-  const [user, setUser] = useState(null);
+  // Authentication & User State: restore the last session so a refresh keeps you signed in
+  const [user, setUser] = useState(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("tongues_user"));
+      if (stored?.isGuest || (stored && localStorage.getItem("tongues_token"))) return stored;
+    } catch (e) {
+      console.warn("Could not restore session", e);
+    }
+    return null;
+  });
+  // Signed-in accounts keep saved translations in the database; guests keep them in this browser
+  const isCloud = Boolean(user && !user.isGuest);
 
   // Controls whether the auth page is shown
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -29,7 +41,7 @@ export default function App() {
   const [speechError, setSpeechError] = useState("");
 
   // Saved / History items
-  const [savedItems, setSavedItems] = useState(() => {
+  const [localItems, setLocalItems] = useState(() => {
     try {
       const stored = localStorage.getItem("tongues_saved");
       if (stored) return JSON.parse(stored);
@@ -60,17 +72,53 @@ export default function App() {
     ];
   });
 
+  const [cloudItems, setCloudItems] = useState([]);
+  const [syncError, setSyncError] = useState("");
+  const savingRef = useRef(false);
+  const savedItems = isCloud ? cloudItems : localItems;
+
   const [activeTab, setActiveTab] = useState("saved"); // 'saved' or 'examples'
   const recognitionRef = useRef(null);
 
   // Save items to localStorage whenever updated
   useEffect(() => {
     try {
-      localStorage.setItem("tongues_saved", JSON.stringify(savedItems));
+      localStorage.setItem("tongues_saved", JSON.stringify(localItems));
     } catch (e) {
       console.warn("Could not persist saved items", e);
     }
-  }, [savedItems]);
+  }, [localItems]);
+
+  const signOut = () => {
+    localStorage.removeItem("tongues_token");
+    localStorage.removeItem("tongues_user");
+    setCloudItems([]);
+    setSyncError("");
+    setUser(null);
+  };
+
+  // An expired token sends the user back to the login page
+  const handleSyncError = (err) => {
+    if (err.status === 401) signOut();
+    else setSyncError(err.message);
+  };
+
+  // Load this account's saved translations after sign in
+  useEffect(() => {
+    if (!isCloud) return;
+    let cancelled = false;
+    apiFetch("/api/history")
+      .then((docs) => {
+        if (!cancelled) setCloudItems(docs.map(fromServer));
+      })
+      .catch((err) => {
+        if (!cancelled) handleSyncError(err);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCloud, user?.id]);
 
   // Main Translation Trigger with Debounce
   useEffect(() => {
@@ -192,7 +240,7 @@ export default function App() {
   };
 
   // Handle Save Translation to Favorites
-  const handleSaveTranslation = () => {
+  const handleSaveTranslation = async () => {
     if (!inputText.trim() || !translatedText.trim()) return;
 
     const sourceInfo = getLanguageByCode(sourceLang === "auto" ? detectedLangCode || "en" : sourceLang);
@@ -215,18 +263,60 @@ export default function App() {
       date: new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" }),
     };
 
-    setSavedItems([newItem, ...savedItems]);
+    if (!isCloud) {
+      setLocalItems([newItem, ...localItems]);
+      return;
+    }
+
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSyncError("");
+    try {
+      const doc = await apiFetch("/api/history", {
+        method: "POST",
+        body: {
+          sourceText: newItem.original,
+          translatedText: newItem.translated,
+          sourceCode: newItem.sourceCode,
+          targetCode: newItem.targetCode,
+        },
+      });
+      setCloudItems((items) => [fromServer(doc), ...items]);
+    } catch (err) {
+      handleSyncError(err);
+    } finally {
+      savingRef.current = false;
+    }
   };
 
   // Handle Delete Single Saved Translation
-  const handleDeleteSaved = (id) => {
-    setSavedItems(savedItems.filter((item) => item.id !== id));
+  const handleDeleteSaved = async (id) => {
+    if (!isCloud) {
+      setLocalItems(localItems.filter((item) => item.id !== id));
+      return;
+    }
+    setSyncError("");
+    try {
+      await apiFetch(`/api/history/${id}`, { method: "DELETE" });
+      setCloudItems((items) => items.filter((item) => item.id !== id));
+    } catch (err) {
+      handleSyncError(err);
+    }
   };
 
   // Handle Clear All Saved Translations
-  const handleClearAllSaved = () => {
-    if (window.confirm("Are you sure you want to clear all saved translations?")) {
-      setSavedItems([]);
+  const handleClearAllSaved = async () => {
+    if (!window.confirm("Are you sure you want to clear all saved translations?")) return;
+    if (!isCloud) {
+      setLocalItems([]);
+      return;
+    }
+    setSyncError("");
+    try {
+      await apiFetch("/api/history", { method: "DELETE" });
+      setCloudItems([]);
+    } catch (err) {
+      handleSyncError(err);
     }
   };
 
@@ -283,11 +373,7 @@ export default function App() {
                   <span className="user-role">{user.email || "Active Session"}</span>
                 </div>
                 <button
-                  onClick={() => {
-                    localStorage.removeItem("tongues_token");
-                    localStorage.removeItem("tongues_user");
-                    setUser(null);
-                  }}
+                  onClick={signOut}
                   className="auth-header-btn"
                   title="Sign out or switch user"
                 >
@@ -310,6 +396,13 @@ export default function App() {
           <div className="alert-banner error">
             <span>⚠️ {speechError}</span>
             <button onClick={() => setSpeechError("")} className="alert-close">✕</button>
+          </div>
+        )}
+
+        {syncError && (
+          <div className="alert-banner error">
+            <span>⚠️ {syncError}</span>
+            <button onClick={() => setSyncError("")} className="alert-close">✕</button>
           </div>
         )}
 
@@ -430,7 +523,7 @@ export default function App() {
                   onClick={async () => {
                     try {
                       const text = await navigator.clipboard.readText();
-                      if (text) setInputText(text);
+                      if (text) setInputText(text.slice(0, 2000));
                     } catch {
                       // Clipboard read permission might not be granted
                     }
@@ -559,13 +652,22 @@ export default function App() {
               <span className="saved-count-pill">{savedItems.length} items</span>
             </div>
             {savedItems.length > 0 && (
-              <button
-                onClick={handleClearAllSaved}
-                className="clear-all-btn"
-                title="Clear all saved history"
-              >
-                Clear all
-              </button>
+              <div className="saved-header-actions">
+                <button
+                  onClick={() => downloadCsv(savedItems)}
+                  className="export-btn"
+                  title="Download saved translations as a CSV file"
+                >
+                  Export CSV
+                </button>
+                <button
+                  onClick={handleClearAllSaved}
+                  className="clear-all-btn"
+                  title="Clear all saved history"
+                >
+                  Clear all
+                </button>
+              </div>
             )}
           </div>
 

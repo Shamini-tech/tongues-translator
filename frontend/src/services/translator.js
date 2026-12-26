@@ -1,3 +1,5 @@
+import { API_URL } from "./api";
+
 // Utility function to clean up HTML entities and clean text
 export function decodeHtmlEntities(str) {
   if (!str) return "";
@@ -122,7 +124,7 @@ export async function executeTranslation(text, sourceCode, targetCode) {
 
   // 1. Try Backend API
   try {
-    const backendUrl = "http://localhost:5000/api/translate";
+    const backendUrl = `${API_URL}/api/translate`;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4000);
 

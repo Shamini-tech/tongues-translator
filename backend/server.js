@@ -4,6 +4,8 @@ import 'dotenv/config';
 import express from 'express';
 // Import CORS middleware to allow cross-origin requests from our React frontend (port 5173)
 import cors from 'cors';
+// Limit how often one visitor can call the API
+import { rateLimit } from 'express-rate-limit';
 // Import node-fetch to make HTTP requests from Node.js to external APIs
 import fetch from 'node-fetch';
 // Import Mongoose to talk to MongoDB
@@ -24,7 +26,9 @@ if (!process.env.JWT_SECRET) {
 }
 
 // Middleware 1: Enable CORS so browsers permit port 5173 to talk to port 5000
-app.use(cors());
+// Set CORS_ORIGIN (comma separated) to allow only your own site
+app.set('trust proxy', 1); // Render sits behind a proxy; needed to see each visitor's IP
+app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',') || '*' }));
 // Middleware 2: Automatically parse incoming request bodies containing raw JSON into req.body
 app.use(express.json());
 
@@ -184,15 +188,26 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() });
 });
 
+// Rate limits: slow down password guessing and translation abuse
+const limit = (windowMs, max) =>
+  rateLimit({ windowMs, limit: max, message: { error: 'Too many requests. Please wait and try again.' } });
+
 // Account routes
+app.use(['/api/auth/login', '/api/auth/register', '/api/auth/google'], limit(15 * 60 * 1000, 30));
 app.use('/api/auth', authRoutes);
+app.use('/api/translate', limit(60 * 1000, 90));
+
+const MAX_TEXT = 2000; // same limit as the text box
 
 // Translation route
 app.post('/api/translate', async (req, res) => {
   const { text, sourceCode, targetCode } = req.body;
 
-  if (!text || !text.trim()) {
+  if (typeof text !== 'string' || !text.trim()) {
     return res.status(400).json({ error: 'Text input is required.' });
+  }
+  if (text.length > MAX_TEXT) {
+    return res.status(400).json({ error: `Text must be ${MAX_TEXT} characters or fewer.` });
   }
 
   const cleanText = text.trim();
@@ -255,6 +270,9 @@ app.post('/api/translate', async (req, res) => {
 app.post('/api/history', requireAuth, async (req, res) => {
   try {
     const { sourceText, translatedText, sourceCode, targetCode } = req.body;
+    if (String(sourceText || '').length > MAX_TEXT || String(translatedText || '').length > MAX_TEXT * 4) {
+      return res.status(400).json({ error: 'Translation is too long to save.' });
+    }
     const saved = await Translation.create({
       user: req.userId,
       sourceText,
@@ -270,10 +288,19 @@ app.post('/api/history', requireAuth, async (req, res) => {
 
 app.get('/api/history', requireAuth, async (req, res) => {
   try {
-    const items = await Translation.find({ user: req.userId }).sort({ createdAt: -1 }).limit(20);
+    const items = await Translation.find({ user: req.userId }).sort({ createdAt: -1 }).limit(100);
     res.json(items);
   } catch (err) {
     res.status(500).json({ error: 'Could not load history.' });
+  }
+});
+
+app.delete('/api/history', requireAuth, async (req, res) => {
+  try {
+    await Translation.deleteMany({ user: req.userId });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Could not clear history.' });
   }
 });
 
